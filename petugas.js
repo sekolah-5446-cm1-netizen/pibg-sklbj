@@ -66,7 +66,9 @@ screens.login = () => {
       : `<p class="cap">Sistem sebenar meminta ID dan kata laluan. Untuk paparan contoh, pilih terus:</p>
       <button type="button" class="btn utama penuh" data-u="bendahari">Masuk sebagai Bendahari</button>
       <button type="button" class="btn penuh" data-u="guru">Masuk sebagai Guru Kelas</button>`}
+      <button type="button" class="pautan" id="keDaftarGuru">Guru kelas baru? Daftar di sini</button>
     </form></div>`;
+  $('#keDaftarGuru').onclick = () => go('daftarGuru');
   $('#f').onsubmit = e => {
     e.preventDefault();
     jalan($('#masuk'), async () => {
@@ -104,7 +106,9 @@ screens.dashboard = () => {
   const jumlah = sah.reduce((a, b) => a + jumlahBayaran(b), 0);
   const ikut = DB.item.map(i => [i.nama, sah.flatMap(b => b.baris).filter(x => x.item_id === i.id).reduce((a, x) => a + x.jumlah, 0)]);
   ikut.push(['Sumbangan ikhlas', sah.reduce((a, b) => a + b.sumbangan, 0)]);
+  const mohon = DB.petugas.filter(p => p.menunggu).length;
   rangka('dashboard', `<h1>Dashboard ${DB.tetapan.tahun}</h1>
+    ${mohon ? `<button class="btn penuh" id="mohon">${mohon} guru menunggu kelulusan ›</button>` : ''}
     <div class="grid">
       <div class="kad stat"><span class="cap">Jumlah kutipan</span><b>${rm(jumlah)}</b></div>
       <div class="kad stat"><span class="cap">Keluarga sudah bayar PIBG</span><b>${kira('SUDAH')} / ${DB.keluarga.length}</b></div>
@@ -120,6 +124,7 @@ screens.dashboard = () => {
           <div class="bar"><i style="width:${s / m.length * 100}%"></i></div></div>`;
       }).join('')}
     </div>`);
+  if ($('#mohon')) $('#mohon').onclick = () => go('tetapan');
   $('#tunggu').onclick = () => go('semakResit');
 };
 
@@ -263,6 +268,34 @@ screens.laporan = () => {
   };
 };
 
+/* ---- S-15: guru daftar sendiri, bendahari luluskan ---- */
+screens.daftarGuru = () => {
+  const kelas = senaraiKelas();
+  app.innerHTML = `<div class="sempit lajur">
+    ${kepala('Daftar Guru Kelas', 'login')}
+    <form class="kad lajur" id="f">
+      <p class="cap">Akaun boleh digunakan selepas bendahari meluluskannya.</p>
+      <label>Nama penuh<input id="gn" autocomplete="name" maxlength="80" required></label>
+      <label>Kelas anda<select id="gk" required><option value="">Pilih…</option>${kelas.map(k => `<option>${esc(k)}</option>`).join('')}</select></label>
+      <label>ID pilihan anda<input id="gi" autocomplete="username" autocapitalize="off" maxlength="20" placeholder="cth. cikgu.ali" required></label>
+      <label>Kata laluan (sekurang-kurangnya 8 aksara)<input id="gp" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label>Ulang kata laluan<input id="gp2" type="password" autocomplete="new-password" minlength="8" required></label>
+      <p class="ralat" id="err" role="alert"></p>
+      <button class="btn utama penuh" id="hantar">Hantar Permohonan</button>
+    </form></div>`;
+  $('#f').onsubmit = e => {
+    e.preventDefault();
+    $('#err').textContent = '';
+    if ($('#gp').value !== $('#gp2').value) return $('#err').textContent = 'Kata laluan tidak sama.';
+    jalan($('#hantar'), async () => {
+      try {
+        await api('daftarGuru', { nama: $('#gn').value.trim(), kelas: $('#gk').value, id: $('#gi').value.trim().toLowerCase(), kata: $('#gp').value });
+        go('login'); toast('Permohonan dihantar. Tunggu kelulusan bendahari.');
+      } catch (er) { $('#err').textContent = er.message; }
+    });
+  };
+};
+
 /* ---- S-13 ---- */
 function paparKata(id, kata) {
   const d = document.getElementById('dlg');
@@ -301,7 +334,7 @@ screens.tetapan = () => {
       <button class="btn" id="baru">+ Tambah bayaran</button></div>
     <div class="kad lajur"><h3>Petugas</h3>
       ${jadual(['Nama', 'Peranan', 'Kelas', ''], DB.petugas.map(p => `<tr>${td('Nama', `${esc(p.nama)}<br><span class="cap">ID: ${esc(p.id)}</span>`)}${td('Peranan', p.role === 'GURU' ? 'Guru kelas' : 'Bendahari')}${td('Kelas', esc(p.kelas || '-'))}
-        ${td('', p.role === 'GURU' ? `<button class="btn kecil" data-s="${esc(p.id)}">Kata laluan baru</button> <button class="btn kecil" data-a="${esc(p.id)}">${p.aktif ? 'Nyahaktif' : 'Aktifkan'}</button>` : '')}</tr>`))}
+        ${td('', p.menunggu ? `<b>Menunggu kelulusan</b><br><button class="btn kecil utama" data-l="${esc(p.id)}">Luluskan</button> <button class="btn kecil bahaya" data-n="${esc(p.id)}">Tolak</button>` : p.role === 'GURU' ? `<button class="btn kecil" data-s="${esc(p.id)}">Kata laluan baru</button> <button class="btn kecil" data-a="${esc(p.id)}">${p.aktif ? 'Nyahaktif' : 'Aktifkan'}</button>` : '')}</tr>`))}
       <button class="btn" id="tambah">+ Tambah guru</button></div>`);
   if (!S.petugas) return;
   $('#buka').onclick = () => jalan($('#buka'), async () => {
@@ -329,6 +362,12 @@ screens.tetapan = () => {
   });
   app.querySelectorAll('[data-t]').forEach(x => x.onclick = () => jalan(x, async () => {
     await api('simpanItem', { id: x.dataset.t, aktif: !item(x.dataset.t).aktif }); go('tetapan');
+  }));
+  app.querySelectorAll('td [data-l]').forEach(x => x.onclick = () => jalan(x, async () => {
+    await api('luluskanGuru', { id: x.dataset.l }); toast('Diluluskan'); go('tetapan');
+  }));
+  app.querySelectorAll('[data-n]').forEach(x => x.onclick = () => jalan(x, async () => {
+    await api('tolakGuru', { id: x.dataset.n }); toast('Permohonan ditolak'); go('tetapan');
   }));
   app.querySelectorAll('[data-s]').forEach(x => x.onclick = () => jalan(x, async () => {
     const r = await api('setSemulaPetugas', { id: x.dataset.s }); paparKata(x.dataset.s, r.kata_sementara);

@@ -105,6 +105,11 @@ async function demoApi(action, d) {
       return {};
     case 'tambahPetugas': DB.petugas.push({ id: d.id, nama: d.nama, role: 'GURU', kelas: d.kelas, aktif: true }); return { kata_sementara: 'contoh1234' };
     case 'setSemulaPetugas': return { kata_sementara: 'contoh1234' };
+    case 'daftarGuru':
+      if (DB.petugas.some(p => p.id === d.id)) throw new Error('ID ini sudah digunakan.');
+      DB.petugas.push({ id: d.id, nama: d.nama, role: 'GURU', kelas: d.kelas, aktif: false, menunggu: true }); return {};
+    case 'luluskanGuru': Object.assign(DB.petugas.find(p => p.id === d.id), { aktif: true, menunggu: false }); return {};
+    case 'tolakGuru': DB.petugas = DB.petugas.filter(p => p.id !== d.id); return {};
     case 'statusPetugas': DB.petugas.find(p => p.id === d.id).aktif = d.aktif; return {};
     default: return {};
   }
