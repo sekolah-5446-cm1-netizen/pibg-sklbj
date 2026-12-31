@@ -57,7 +57,7 @@ const bolehBayar = kid => pilihan(kid).filter(p => ['BELUM', 'DITOLAK'].includes
 /* Status keluarga = status Yuran PIBG */
 const status = kid => statusBaris(kid, 'pibg');
 
-/* Senarai bertanda: dipakai oleh ibu bapa (S-04) dan bayaran tunai (S-09) */
+/* Senarai bertanda: dipakai pada skrin pilih bayaran (S-04) */
 function senaraiPilih(kid) {
   return bolehBayar(kid).map((p, n) => `<label class="pilih">
     <input type="checkbox" data-n="${n}" ${p.i.wajib ? 'checked' : ''}>
@@ -80,6 +80,17 @@ app.addEventListener('click', e => {
   const b = e.target.closest('[data-balik]');
   if (b) go(b.dataset.balik);
 });
+
+/* Pilihan kelas untuk pendaftaran: Tahun 1-6 x nama kelas yang ditetapkan bendahari */
+const senaraiKelas = () => {
+  const nama = String(DB.tetapan.nama_kelas || '').split(',').map(s => s.trim()).filter(Boolean);
+  return ['Prasekolah', ...[1, 2, 3, 4, 5, 6].flatMap(t => nama.map(n => `${t} ${n}`))];
+};
+const medanAnak = () => `<div class="tenggelam lajur rapat anak">
+  <label>Nama penuh anak<input data-nama maxlength="120" required></label>
+  <label>Tahun / kelas<select data-kelas required><option value="">Pilih…</option>${senaraiKelas().map(k => `<option>${esc(k)}</option>`).join('')}</select></label>
+</div>`;
+const bacaAnak = el => ({ nama: el.querySelector('[data-nama]').value.trim(), kelas: el.querySelector('[data-kelas]').value });
 
 /* ---- S-01 ---- */
 screens.utama = async () => {
@@ -105,10 +116,12 @@ screens.utama = async () => {
       <div class="jumlah">${rm(item('pibg').jumlah)}</div>
       <button class="btn utama penuh" id="mula">${dibuka ? 'Pilih &amp; Bayar' : 'Semak Status Bayaran'}</button>
       <p class="cap">${dibuka ? 'Pilih bayaran, buat pindahan, muat naik resit.' : 'Bayaran belum dibuka.'}</p>
+      ${DB.tetapan.daftar_dibuka ? '<button class="btn penuh" id="daftar">Kali pertama? Daftar keluarga</button>' : ''}
     </div>
     <button class="pautan" id="staf">Untuk Bendahari &amp; Guru</button>
   </div>`;
   $('#mula').onclick = () => go('semak');
+  if ($('#daftar')) $('#daftar').onclick = () => go('daftar');
   $('#staf').onclick = () => go('login');
 };
 
@@ -143,6 +156,39 @@ screens.semak = (guna = 'tel') => {
   };
 };
 
+/* ---- S-14: daftar keluarga sendiri ---- */
+screens.daftar = () => {
+  app.innerHTML = `<div class="sempit lajur">
+    ${kepala('Daftar keluarga', 'utama')}
+    <form class="kad lajur" id="f">
+      <p class="cap">Sekali sahaja bagi setiap keluarga. Daftarkan semua anak yang bersekolah di sini.</p>
+      <label>Nama penjaga<input id="penjaga" autocomplete="name" maxlength="120" required></label>
+      <label>No. telefon penjaga<input id="tel" inputmode="tel" autocomplete="tel" placeholder="cth. 012-345 6789" required></label>
+      <div id="anak" class="lajur">${medanAnak()}</div>
+      <button type="button" class="btn" id="tambah">+ Tambah anak</button>
+      <label>4 digit akhir MyKid anak pertama<input id="mk" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="cth. 1234" required></label>
+      <p class="cap">Digit ini bersama no. telefon anda digunakan untuk masuk semula.</p>
+      <p class="ralat" id="err" role="alert"></p>
+      <button class="btn utama penuh" id="hantar">Daftar</button>
+      <p class="cap">Maklumat ini disimpan untuk urusan PIBG sahaja. Bendahari boleh melihatnya; guru kelas melihat nama anak dan status yuran.</p>
+    </form></div>`;
+  $('#tambah').onclick = () => {
+    if (app.querySelectorAll('.anak').length >= 10) return toast('Maksimum 10 anak');
+    $('#anak').insertAdjacentHTML('beforeend', medanAnak());
+  };
+  $('#f').onsubmit = e => {
+    e.preventDefault();
+    $('#err').textContent = '';
+    jalan($('#hantar'), async () => {
+      try {
+        const r = await api('daftarKeluarga', { nama_penjaga: $('#penjaga').value.trim(), telefon: $('#tel').value, mykid: $('#mk').value,
+          murid: [...app.querySelectorAll('.anak')].map(bacaAnak) });
+        S.keluargaId = r.keluarga_id; go('keluarga'); toast('Pendaftaran berjaya');
+      } catch (er) { $('#err').textContent = er.message; }
+    });
+  };
+};
+
 /* ---- S-03 ---- */
 screens.keluarga = () => {
   const k = keluarga(S.keluargaId), semua = rekod(k.id);
@@ -152,6 +198,8 @@ screens.keluarga = () => {
     <div class="kad lajur">
       <h3>${esc(k.nama_penjaga)}</h3>
       ${anak(k.id).map(m => `<div class="tenggelam"><b>${esc(m.nama)}</b><div class="cap">${esc(m.kelas)}</div></div>`).join('')}
+      ${k.kod_keluarga ? `<p class="cap">Kod Keluarga anda: <b>${esc(k.kod_keluarga)}</b> (simpan, boleh digunakan untuk masuk)</p>` : ''}
+      ${DB.tetapan.daftar_dibuka ? '<button class="btn kecil" id="tambahAnak">+ Tambah anak</button>' : ''}
     </div>
     <div class="kad lajur"><h3>Bayaran ${DB.tetapan.tahun}</h3>
       ${pilihan(k.id).map(p => `<div class="baris item"><span><b>${esc(p.i.nama)}</b><span class="cap">${p.m ? esc(p.m.nama) + ' · ' : ''}${rm(p.i.jumlah)}</span></span>${badge(statusBaris(k.id, p.i.id, p.m?.id || ''))}</div>`).join('')}
@@ -162,6 +210,11 @@ screens.keluarga = () => {
       ${semua.filter(b => b.status === 'DISAHKAN').map(b => `<button class="btn penuh" data-r="${b.id}">${esc(b.no_resit)} · ${rm(jumlahBayaran(b))}</button>`).join('')}</div>` : ''}
   </div>`;
   if ($('#bayar')) $('#bayar').onclick = () => go('pilih');
+  if ($('#tambahAnak')) $('#tambahAnak').onclick = () => sahkanDialog(`<h3>Tambah anak</h3>${medanAnak()}`, async d => {
+    const a = bacaAnak(d);
+    if (!a.nama || !a.kelas) { toast('Isi nama dan kelas'); return false; }
+    await api('tambahAnak', a); go('keluarga');
+  }, 'Tambah');
   app.querySelectorAll('[data-r]').forEach(x => x.onclick = () => go('resit', { id: x.dataset.r, balik: 'keluarga' }));
 };
 

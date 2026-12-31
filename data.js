@@ -4,7 +4,7 @@ const DB = {
   tetapan: {
     nama_sekolah: 'SK LB Johnson', tahun: 2027,
     nama_akaun: 'Persatuan Ibu Bapa dan Guru SK LB Johnson', nama_bank: 'Bank Rakyat', no_akaun: '1102133373',
-    qr: '', telefon_bendahari: '', bayaran_dibuka: true
+    qr: '', telefon_bendahari: '', bayaran_dibuka: true, daftar_dibuka: true, nama_kelas: 'Amanah, Bestari, Cerdik'
   },
   /* Hanya RM 80 Yuran PIBG disahkan. Jumlah lain ialah CONTOH; bendahari ubah di Tetapan. */
   item: [
@@ -70,10 +70,18 @@ async function demoApi(action, d) {
     case 'lihatFailResit': return { url: cari(d.id).resit_imej };
     case 'sahkan': { const b = cari(d.id); nombor(b); return { no_resit: b.no_resit }; }
     case 'tolak': Object.assign(cari(d.id), { status: 'DITOLAK', sebab_tolak: d.sebab }); return {};
-    case 'rekodTunai': {
-      const b = baru(d.keluarga_id, { baris: baris(d.keluarga_id, d.pilihan), kaedah: 'TUNAI' });
-      nombor(b); DB.bayaran.push(b); return { id: b.id };
+    case 'daftarKeluarga': {
+      const tel = telefon(d.telefon);
+      if (DB.keluarga.some(k => k.telefon === tel)) throw new Error('Nombor ini sudah didaftarkan.');
+      const n = Date.now(), id = 'KEL-' + n;
+      DB.keluarga.push({ id, nama_penjaga: d.nama_penjaga, telefon: tel, kod_keluarga: 'CONTOH' + String(n).slice(-2), dikecualikan: false });
+      d.murid.forEach((a, i) => DB.murid.push({ id: 'MRD-' + n + i, keluarga_id: id, nama: a.nama, kelas: a.kelas, mykid_akhir4: d.mykid }));
+      return { keluarga_id: id };
     }
+    case 'tambahAnak': DB.murid.push({ id: 'MRD-' + Date.now(), keluarga_id: S.keluargaId, nama: d.nama, kelas: d.kelas, mykid_akhir4: '' }); return {};
+    case 'buangKeluarga':
+      DB.murid = DB.murid.filter(m => m.keluarga_id !== d.keluarga_id);
+      DB.keluarga = DB.keluarga.filter(k => k.id !== d.keluarga_id); return {};
     case 'kecualikan': keluarga(d.keluarga_id).dikecualikan = d.nilai; return {};
     case 'gabung':
       [...DB.murid, ...DB.bayaran].forEach(o => { if (o.keluarga_id === d.dari) o.keluarga_id = d.ke; });

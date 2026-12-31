@@ -1,6 +1,6 @@
 /* Skrin petugas (S-06 hingga S-13). Dalam versi sebenar, role disemak di server. */
 const MENU = [
-  ['dashboard', 'Dashboard', 'BENDAHARI'], ['semakResit', 'Semak Resit', 'BENDAHARI'], ['tunai', 'Tunai', 'BENDAHARI'],
+  ['dashboard', 'Dashboard', 'BENDAHARI'], ['semakResit', 'Semak Resit', 'BENDAHARI'], 
   ['murid', 'Keluarga', 'BENDAHARI'], ['kelas', 'Kelas', 'BENDAHARI GURU'], ['laporan', 'Laporan', 'BENDAHARI'],
   ['tetapan', 'Tetapan', 'BENDAHARI'], ['tukarKata', 'Kata Laluan', 'BENDAHARI GURU']
 ];
@@ -166,29 +166,6 @@ async function paparResit(id, el) {
 }
 
 /* ---- S-09 ---- */
-screens.tunai = () => {
-  rangka('tunai', `<h1>Bayaran Tunai</h1>
-    <div class="kad lajur"><label>Cari nama anak atau no. telefon<input id="cari" placeholder="Taip di sini"></label><div id="hasil"></div></div>`);
-  const lukis = () => {
-    const q = $('#cari').value.toLowerCase().trim();
-    const senarai = DB.keluarga.filter(k => bolehBayar(k.id).length)
-      .filter(k => !q || (k.telefon || '').includes(q) || anak(k.id).some(m => m.nama.toLowerCase().includes(q)));
-    $('#hasil').innerHTML = jadual(['Murid', 'Penjaga', ''], senarai.map(k =>
-      `<tr>${td('Murid', namaAnak(k.id))}${td('Penjaga', esc(k.nama_penjaga))}${td('', `<button class="btn kecil utama" data-k="${k.id}">Pilih</button>`)}</tr>`),
-      'Tiada bayaran tertunggak yang sepadan');
-    app.querySelectorAll('[data-k]').forEach(x => x.onclick = () => {
-      const k = keluarga(x.dataset.k);
-      sahkanDialog(`<h3>Terima tunai</h3><p>${esc(k.nama_penjaga)}</p><div class="lajur rapat">${senaraiPilih(k.id)}</div>`, d => {
-        const baris = barisDipilih(k.id, d);
-        if (!baris.length) { toast('Tandakan sekurang-kurangnya satu bayaran'); return false; }
-        return api('rekodTunai', { keluarga_id: k.id, pilihan: baris.map(x => ({ item_id: x.item_id, murid_id: x.murid_id })) })
-          .then(r => go('resit', { id: r.id, balik: 'tunai' }));
-      }, 'Terima Tunai');
-    });
-  };
-  $('#cari').oninput = lukis; lukis();
-};
-
 /* ---- S-10 ---- */
 screens.murid = () => {
   rangka('murid', `<h1>Keluarga &amp; Murid</h1>
@@ -203,11 +180,14 @@ screens.murid = () => {
       const st = status(k.id);
       const wa = `https://wa.me/${encodeURIComponent(k.telefon)}?text=${encodeURIComponent(`Assalamualaikum dan salam sejahtera. Peringatan mesra: yuran PIBG SK LB Johnson ${DB.tetapan.tahun} (${rm(item('pibg').jumlah)}) belum dijelaskan. Terima kasih.`)}`;
       return `<tr>${td('Murid', namaAnak(k.id))}${td('Penjaga', `${esc(k.nama_penjaga)}<br><span class="cap">${esc(k.telefon || 'Tiada telefon')}<br>Kod: ${esc(k.kod_keluarga)}</span>`)}${td('Status', badge(st))}
-        ${td('Tindakan', `${st === 'BELUM' || st === 'DITOLAK' ? `<a class="btn kecil" target="_blank" rel="noopener" href="${wa}">WhatsApp</a> ` : ''}${st !== 'SUDAH' && st !== 'MENUNGGU' ? `<button class="btn kecil" data-e="${k.id}">${k.dikecualikan ? 'Batal kecuali' : 'Kecualikan'}</button>` : ''} <button class="btn kecil" data-g="${k.id}">Gabung</button>`)}</tr>`;
+        ${td('Tindakan', `${st === 'BELUM' || st === 'DITOLAK' ? `<a class="btn kecil" target="_blank" rel="noopener" href="${wa}">WhatsApp</a> ` : ''}${st !== 'SUDAH' && st !== 'MENUNGGU' ? `<button class="btn kecil" data-e="${k.id}">${k.dikecualikan ? 'Batal kecuali' : 'Kecualikan'}</button>` : ''} <button class="btn kecil" data-g="${k.id}">Gabung</button>${rekod(k.id).length ? '' : ` <button class="btn kecil bahaya" data-x="${k.id}">Buang</button>`}`)}</tr>`;
     }));
     app.querySelectorAll('[data-e]').forEach(x => x.onclick = () => jalan(x, async () => {
       await api('kecualikan', { keluarga_id: x.dataset.e, nilai: !keluarga(x.dataset.e).dikecualikan }); lukis();
     }));
+    app.querySelectorAll('[data-x]').forEach(x => x.onclick = () => sahkanDialog(`<h3>Buang keluarga ini?</h3><p>${namaAnak(x.dataset.x)}</p><p class="cap">Untuk pendaftaran salah atau berganda. Tidak boleh diundur.</p>`, async () => {
+      await api('buangKeluarga', { keluarga_id: x.dataset.x }); toast('Dibuang'); lukis();
+    }, 'Buang'));
     app.querySelectorAll('[data-g]').forEach(x => x.onclick = () => {
       const dari = x.dataset.g;
       const lain = DB.keluarga.filter(k => k.id !== dari)
@@ -299,7 +279,11 @@ screens.tetapan = () => {
     <div class="kad lajur"><h3>Bayaran ${t.bayaran_dibuka ? 'DIBUKA' : 'DITUTUP'}</h3>
       <p class="cap">${t.bayaran_dibuka ? 'Ibu bapa boleh menghantar bayaran.' : 'Buka selepas akaun bank dan senarai bayaran sudah betul.'}</p>
       <button class="btn ${t.bayaran_dibuka ? 'bahaya' : 'utama'}" id="buka">${t.bayaran_dibuka ? 'Tutup bayaran' : 'Buka bayaran'}</button></div>
+    <div class="kad lajur"><h3>Pendaftaran ibu bapa ${t.daftar_dibuka ? 'DIBUKA' : 'DITUTUP'}</h3>
+      <p class="cap">${t.daftar_dibuka ? 'Sesiapa yang ada pautan boleh mendaftar. Tutup selepas tempoh pendaftaran.' : 'Isi "Nama kelas" di bawah, tekan Simpan, kemudian buka.'}</p>
+      <button class="btn ${t.daftar_dibuka ? 'bahaya' : 'utama'}" id="bukaDaftar">${t.daftar_dibuka ? 'Tutup pendaftaran' : 'Buka pendaftaran'}</button></div>
     <form class="kad lajur" id="f">
+      <label>Nama kelas (pisahkan dengan koma)<input name="nama_kelas" maxlength="200" value="${esc(t.nama_kelas)}" placeholder="cth. Amanah, Bestari, Cerdik"></label>
       <div class="grid">${medan('tahun', 'Sesi / tahun', 'number')}
       ${medan('nama_akaun', 'Nama akaun')}${medan('nama_bank', 'Bank')}${medan('no_akaun', 'No. akaun')}${medan('telefon_bendahari', 'Telefon bendahari')}</div>
       <label>Gambar DuitNow QR<input type="file" id="qr" accept="image/png,image/jpeg"></label>
@@ -320,6 +304,9 @@ screens.tetapan = () => {
   if (!S.petugas) return;
   $('#buka').onclick = () => jalan($('#buka'), async () => {
     await api('simpanTetapan', { tetapan: { bayaran_dibuka: !t.bayaran_dibuka } }); go('tetapan');
+  });
+  $('#bukaDaftar').onclick = () => jalan($('#bukaDaftar'), async () => {
+    await api('simpanTetapan', { tetapan: { daftar_dibuka: !t.daftar_dibuka } }); go('tetapan');
   });
   $('#f').onsubmit = e => {
     e.preventDefault();
