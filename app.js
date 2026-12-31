@@ -137,12 +137,14 @@ screens.semak = (guna = 'tel') => {
       <p class="ralat" id="err" role="alert"></p>
       <button class="btn utama penuh" id="semak">Semak</button>
       <button type="button" class="pautan" id="tukar">${kod ? 'Guna no. telefon' : 'Guna Kod Keluarga'}</button>
+      ${DB.tetapan.daftar_dibuka ? '<button type="button" class="btn penuh" id="keDaftar">Belum daftar? Daftar keluarga</button>' : ''}
       <p class="cap">Maklumat ini digunakan untuk urusan bayaran PIBG sahaja.</p>
     </form>
     ${LIVE || kod ? '' : `<div class="tenggelam cap">Untuk cuba: telefon <b>012-345 6789</b>, digit <b>1234</b>.
       <button class="pautan" id="contoh">Isi contoh</button></div>`}
   </div>`;
   $('#tukar').onclick = () => go('semak', kod ? 'tel' : 'kod');
+  if ($('#keDaftar')) $('#keDaftar').onclick = () => go('daftar');
   if ($('#contoh')) $('#contoh').onclick = () => { $('#tel').value = '012-345 6789'; $('#mk').value = '1234'; };
   $('#f').onsubmit = e => {
     e.preventDefault();

@@ -272,6 +272,8 @@ function paparKata(id, kata) {
   setTimeout(() => d.showModal(), 0);
 }
 
+const kemasKelas = s => [...new Set(String(s).split(',').map(n => n.trim().replace(/^[1-6]\s+/, '').trim()).filter(Boolean))].join(', ');
+
 screens.tetapan = () => {
   const t = DB.tetapan;
   const medan = (k, label, type = 'text') => `<label>${label}<input name="${k}" type="${type}" value="${esc(t[k])}" ${type === 'number' ? 'min="2025" required' : ''}></label>`;
@@ -280,7 +282,7 @@ screens.tetapan = () => {
       <p class="cap">${t.bayaran_dibuka ? 'Ibu bapa boleh menghantar bayaran.' : 'Buka selepas akaun bank dan senarai bayaran sudah betul.'}</p>
       <button class="btn ${t.bayaran_dibuka ? 'bahaya' : 'utama'}" id="buka">${t.bayaran_dibuka ? 'Tutup bayaran' : 'Buka bayaran'}</button></div>
     <div class="kad lajur"><h3>Pendaftaran ibu bapa ${t.daftar_dibuka ? 'DIBUKA' : 'DITUTUP'}</h3>
-      <p class="cap">${t.daftar_dibuka ? 'Sesiapa yang ada pautan boleh mendaftar. Tutup selepas tempoh pendaftaran.' : 'Isi "Nama kelas" di bawah, tekan Simpan, kemudian buka.'}</p>
+      <p class="cap">${t.daftar_dibuka ? 'Sesiapa yang ada pautan boleh mendaftar. Tutup selepas tempoh pendaftaran.' : 'Isi "Nama kelas" di bawah (nama sahaja, tanpa tahun), kemudian tekan Buka.'}</p>
       <button class="btn ${t.daftar_dibuka ? 'bahaya' : 'utama'}" id="bukaDaftar">${t.daftar_dibuka ? 'Tutup pendaftaran' : 'Buka pendaftaran'}</button></div>
     <form class="kad lajur" id="f">
       <label>Nama kelas (pisahkan dengan koma)<input name="nama_kelas" maxlength="200" value="${esc(t.nama_kelas)}" placeholder="cth. Amanah, Bestari, Cerdik"></label>
@@ -306,13 +308,16 @@ screens.tetapan = () => {
     await api('simpanTetapan', { tetapan: { bayaran_dibuka: !t.bayaran_dibuka } }); go('tetapan');
   });
   $('#bukaDaftar').onclick = () => jalan($('#bukaDaftar'), async () => {
-    await api('simpanTetapan', { tetapan: { daftar_dibuka: !t.daftar_dibuka } }); go('tetapan');
+    const baru = { daftar_dibuka: !t.daftar_dibuka };
+    if (baru.daftar_dibuka) baru.nama_kelas = kemasKelas(app.querySelector('[name=nama_kelas]').value);
+    await api('simpanTetapan', { tetapan: baru }); go('tetapan');
   });
   $('#f').onsubmit = e => {
     e.preventDefault();
     jalan($('#simpan'), async () => {
       const baru = {};
       new FormData(e.target).forEach((v, k) => { if (typeof v === 'string') baru[k] = k === 'tahun' ? Number(v) : v.trim(); });
+      baru.nama_kelas = kemasKelas(baru.nama_kelas);
       const f = $('#qr').files[0];
       await api('simpanTetapan', { tetapan: baru, qr: f ? await bacaFail(f, 900, 'image/png') : null });
       toast('Tetapan disimpan'); go('tetapan');
